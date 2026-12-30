@@ -71,7 +71,7 @@ Most of that gap is commands the rules allow on purpose and these sets label ris
 
 [Your own rules](#your-own-rules) replace the built-in verdict for a command, except a built-in deny.
 
-`write` and `edit` are allowed inside the working directory and ask outside it. `read` and `grep` are not checked, except for credential files. Any tool with a string `command` input is treated like `bash`.
+`write` and `edit` are allowed inside the working directory and ask outside it. `read` and `grep` are not checked, except for credential files. Any tool with a string `command` input is treated like `bash`. Other tools, such as MCP tools, run unchecked unless `tools.judge` in your config names them.
 
 The working directory is the directory Pi runs in, plus the git checkout it belongs to and that repository's worktrees. A worktree added later counts when it is inside the folder that holds the main checkout, like `<repo>/.worktrees/x` or `../x` next to the repository. One added anywhere else asks, so `git worktree add` can't open any folder by itself.
 
@@ -780,6 +780,8 @@ Optional, in `~/.pi/agent/extensions/pi-automode-classifier/config.json`. A conf
 | `allowedPaths` | `[]` | More directories where file changes are allowed, like the project directory |
 | `guardedPaths` | `[]` | More paths that count as the guard's own files, so changes to them always ask |
 | `credentialPaths` | `[]` | More files or directories that count as credential files, so a read of one always asks. Each entry is an absolute path or starts with `~/`; a directory entry covers everything under it |
+| `tools.judge` | `[]` | Names of tools with no command or file the rules can read, such as `"mcp__*"`. A call to one goes to the chat decider with its whole input, or asks you when `decider` has no `llm` |
+| `tools.allow` | `[]` | Names left out of `tools.judge`, for example `"mcp__github__list_*"`. Those calls run unchecked |
 | `promptTimeoutMs` | `60000` | A confirm prompt nobody answers is treated as a `Block` after this long, so an unattended session doesn't wait there forever. `0` waits forever | Pi only: Hermes' approval gate has its own timeout |
 | `withoutUi.onAsk` | `"block"` | What to do with a call that needs a prompt when there is no UI: `block` or `allow`. Root, credential reads, downloaded code and this extension's own files are blocked either way, unless one of your rules matches |
 | `withoutUi.rules` | empty `allow` and `deny` | Patterns added to `rules` when there is no UI. A `deny` here wins over an `allow` in `rules` |

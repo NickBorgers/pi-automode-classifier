@@ -1091,6 +1091,35 @@ await decided("block:Data Exfiltration", "stage 2 blocks with the rule name", [a
   check("x", { action: !asked(native.sent[1]) && native.sent[1].message.includes("keep reasoning brief") ? "x" : native.sent[1].message.slice(-300) }, "llm: a model that thinks through Pi is not asked for a <thinking> block");
   check("x", { action: asked(plain.sent[1]) ? "x" : plain.sent[1].message.slice(-300) }, "llm: a model without Pi thinking is asked for a <thinking> block");
 }
+// `tools`: calls to tools the rules cannot read go to the chat decider, through the Pi handler.
+{
+  const run = async (want, label, toolName, input, replies = [], over = {}, ctx = {}) => {
+    const on = {};
+    const sent = [];
+    extension({ on: (name, handler) => (on[name] = handler), registerCommand: () => {} }, { ...llmConfig(), log: false, tools: { judge: ["mcp__*"], allow: ["mcp__pods__list_*", "mcp__a.b"] }, ...over });
+    const result = await on.tool_call({ toolName, input, toolCallId: "t1" }, { cwd: project, hasUI: false, ui, modelRegistry: stubRegistry(replies, sent), ...ctx });
+    const got = `${result?.block ? "block" : "run"} after ${sent.length}`;
+    check("x", { action: got === want ? "x" : `got ${got}: ${result?.reason}` }, `tools: ${label}`);
+    return sent;
+  };
+  const no = asst("<block>no</block>");
+  const yes = () => [asst("<block>yes</block>"), asst("<block>yes</block><category>X</category><reason>[X] y</reason>")];
+  const exec = { id: "p1", body: { command: ["sh", "-c", "rm -rf /data"] } };
+  const sent = await run("block after 2", "a judged tool the chat decider blocks", "mcp__pods__exec", exec, yes());
+  check("x", { action: sent[0].message.includes("ACTION mcp__pods__exec") && sent[0].message.includes("rm -rf /data") ? "x" : sent[0].message.slice(0, 400) }, "tools: the chat decider gets the tool name and its whole input");
+  await run("run after 1", "a judged tool the chat decider allows", "mcp__pods__exec", exec, [no]);
+  await run("run after 1", "a judged tool with an empty input", "mcp__pods__reset", {}, [no]);
+  await run("run after 0", "an allow match is not judged", "mcp__pods__list_all", {});
+  await run("block after 2", "a dot in a pattern is a dot", "mcp__aXb", {}, yes());
+  await run("block after 2", "a pattern matches the whole name", "mcp__pods__delete_mcp__pods__list_x", {}, yes());
+  await run("run after 0", "a tool neither list names", "web_search", { query: "x" });
+  await run("run after 0", "nothing is judged by default", "mcp__pods__exec", exec, [], { tools: DEFAULTS.tools });
+  await run("block after 0", "a tool with a command still goes through the rules", "mcp__pods__shell", { command: "rm -rf /" });
+  await run("run after 1", "the classifiers are skipped", "mcp__pods__exec", exec, [no], { decider: ["classifier", "llm"] });
+  await run("block after 0", "no chat decider and no UI", "mcp__pods__exec", exec, [], { decider: ["classifier"] });
+  await run("run after 0", "no chat decider, the user allows it", "mcp__pods__exec", exec, [], { decider: [] }, { hasUI: true, ui: { notify: () => {}, select: async () => "Allow once" } });
+  await run("block after 1", "a chat decider that fails holds the call back", "mcp__pods__exec", exec, [new Error("down")]);
+}
 await decided("allow:reasoning", "a single stage answers on its own", [asst("<block>no</block>")], { twoStage: false });
 await decided("error:stage 1: boom", "a model that throws is an error", [new Error("boom")]);
 await decided("error:stage 1: rate limited", "a stop reason that is not stop is an error", [asst("x", { stopReason: "error", errorMessage: "rate limited" })]);

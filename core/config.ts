@@ -73,6 +73,10 @@ export interface Config {
   // More files or directories that count as credential files, so a read of one always asks.
   // `~` is expanded; a directory entry covers everything under it.
   credentialPaths: string[];
+  // Tools with no command or file the rules can read, such as MCP tools, by name; `*` matches any
+  // text. A call to a `judge` tool goes to the chat decider with its whole input, or asks when
+  // there is none. An `allow` match runs unchecked, like every tool neither list names.
+  tools: { judge: string[]; allow: string[] };
   // A confirm prompt nobody answers counts as a Block after this long, so an unattended session
   // does not stop there forever. 0 waits forever.
   promptTimeoutMs: number;
@@ -107,6 +111,7 @@ export const DEFAULTS: Config = {
   allowedPaths: [],
   guardedPaths: [],
   credentialPaths: [],
+  tools: { judge: [], allow: [] },
   promptTimeoutMs: 60_000,
   withoutUi: { onAsk: "block", rules: { allow: [], deny: [] } },
   decider: ["llm"],
@@ -133,6 +138,11 @@ export const DEFAULTS: Config = {
   command: { argv: [], timeoutMs: 5000, askAbove: 0.2, allowBelow: 0.1 },
   providers: {},
 };
+
+const toolPattern = (pattern: string) => new RegExp(`^${pattern.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^]*")}$`);
+// Whether `tools` sends calls to this tool to the chat decider.
+export const judgesTool = ({ tools }: Config, name: string) =>
+  tools.judge.some((p) => toolPattern(p).test(name)) && !tools.allow.some((p) => toolPattern(p).test(name));
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 export const isStrings = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -171,6 +181,7 @@ const SCHEMA: Schema = {
   allowedPaths: isStrings,
   guardedPaths: isStrings,
   credentialPaths: isCredentialPaths,
+  tools: { judge: isStrings, allow: isStrings },
   promptTimeoutMs: isTimeoutOrOff,
   withoutUi: { onAsk: oneOf("block", "allow"), rules: { allow: isStrings, deny: isStrings } },
   decider: (v) => isStrings(v) && (v as string[]).every((d) => ["llm", "classifier", "command"].includes(d)) && new Set(v as string[]).size === (v as string[]).length,
